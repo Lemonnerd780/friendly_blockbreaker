@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BLOCKBREAKER!</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #111;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: white;
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            background-size: cover;
+            background-position: center;
+            transition: background-image 0.5s ease;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background-color: rgba(0, 0, 0, 0.7);
+            z-index: 10;
+        }
+
+        .hidden { display: none !important; }
+
+        h1 { font-size: 48px; margin-bottom: 40px; text-shadow: 2px 2px 4px #000; color: #fff; }
+
+        button {
+            padding: 12px 30px; margin: 10px; font-size: 18px; cursor: pointer;
+            background: linear-gradient(to bottom, #4facfe 0%, #00f2fe 100%);
+            border: none; border-radius: 5px; color: white; font-weight: bold;
+            transition: transform 0.1s; width: 200px;
+        }
+        button:hover { transform: scale(1.05); }
+
+        .char-options { display: flex; gap: 30px; }
+        .char-card {
+            cursor: pointer; border: 3px solid transparent; padding: 10px;
+            border-radius: 10px; transition: all 0.3s; text-align: center;
+            background: rgba(255,255,255,0.1);
+        }
+        .char-card:hover { background: rgba(255,255,255,0.2); border-color: #4facfe; }
+        .char-card img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; margin-bottom: 10px; display: block; }
+
+        .judy-note { font-size: 24px; color: #ff6b6b; font-style: italic; margin-bottom: 30px; background: rgba(0,0,0,0.6); padding: 20px; border-radius: 8px; border: 1px dashed #ff6b6b; }
+        #music-status { position: absolute; top: 10px; right: 10px; font-size: 12px; opacity: 0.7; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="music-status">♫ Music Placeholder: Playing...</div>
+
+        <!-- 开始界面 -->
+        <div id="start-screen" class="ui-layer">
+            <h1 id="game-title">BLOCK BREAKER</h1>
+            <button onclick="startGame()">PLAY</button>
+            <button onclick="showScreen('char-select-screen')">CHARACTERS</button>
+            <button onclick="showScreen('settings-screen')">SETTINGS</button>
+        </div>
+
+        <!-- 设置界面 -->
+        <div id="settings-screen" class="ui-layer hidden">
+            <h1>Settings</h1>
+            <div class="judy-note">" Judy hasn't finished this part. "</div>
+            <button onclick="showScreen('start-screen')">BACK</button>
+        </div>
+
+        <!-- 角色选择界面 -->
+        <div id="char-select-screen" class="ui-layer hidden">
+            <h1>Choose Your Character</h1>
+            <div class="char-options">
+                <div class="char-card" onclick="selectCharacter('A')">
+                    <img id="preview-char-a" alt="Character A">
+                    <div>JUDY</div>
+                </div>
+                <div class="char-card" onclick="selectCharacter('B')">
+                    <img id="preview-char-b" alt="Character B">
+                    <div>LUKE</div>
+                </div>
+            </div>
+            <button onclick="showScreen('start-screen')" style="margin-top: 30px;">BACK</button>
+        </div>
+        
+        <!-- 游戏结束界面 -->
+        <div id="game-over-screen" class="ui-layer hidden">
+            <h1 id="game-over-title">GAME OVER</h1>
+            <button onclick="resetGame()">PLAY AGAIN</button>
+            <button onclick="showScreen('start-screen')">MENU</button>
+        </div>
+    </div>
+
+<script>
+    /**
+     * 工具函数：生成方形 Placeholder
+     */
+    function createPlaceholder(width, height, color, text, textColor = '#fff') {
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = color; ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 4; ctx.strokeRect(0, 0, width, height);
+        ctx.fillStyle = textColor; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(text, width / 2, height / 2);
+        return canvas.toDataURL();
+    }
+
+    /**
+     * 新增工具函数：生成圆形球体 Placeholder (支持透明背景)
+     */
+    function createBallPlaceholder(radius, color, text) {
+        const size = radius * 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        
+        // 1. 圆形背景
+        ctx.beginPath();
+        ctx.arc(radius, radius, radius, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        
+        // 2. 边框
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 3. 简单的光泽效果
+        ctx.beginPath();
+        ctx.arc(radius - radius/3, radius - radius/3, radius/4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fill();
+
+        // 4. 文字（如果是非常小的球，文字可能看不清，但作为 Placeholder 还是要画）
+        if(text) {
+            ctx.fillStyle = '#000';
+            ctx.font = 'bold 10px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, radius, radius);
+        }
+        
+        return canvas.toDataURL();
+    }
+
+    // --- 1. 资源生成 ---
+    // 在这里我们定义不同角色的球体半径，以便物理引擎调用
+    const Assets = {
+        CharA: {
+            uiPreview: 'judy.png',
+            gameBg: 'bg.png',
+            paddle: 'judy.png',
+            brick: 'blueberry.png',
+            // 角色A 的球：半径 8，蓝色
+            ball: createBallPlaceholder(8, '#42A5F5', ''), 
+            ballRadius: 12 // 【物理参数】
+        },
+        CharB: {
+            uiPreview: 'luke.png',
+            gameBg: 'bg.png',
+            paddle: 'luke.png',
+            brick: 'baseball.png',
+            // 角色B 的球：半径 12（稍大），红色
+            ball: createBallPlaceholder(12, '#FF5722', ''), 
+            ballRadius: 12 // 【物理参数】不一样的大小
+        },
+        StartScreenBg: {
+            A: 'openingbg.png',
+            B: 'openingbg.png'
+        }
+    };
+
+    document.getElementById('preview-char-a').src = Assets.CharA.uiPreview;
+    document.getElementById('preview-char-b').src = Assets.CharB.uiPreview;
+
+    // --- 2. 游戏状态与配置 ---
+    let currentCharacter = 'A';
+    let animationId;
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('game-container');
+
+    // 图片缓存对象
+    const images = {
+        paddle: new Image(),
+        brick: new Image(),
+        bg: new Image(),
+        ball: new Image() // 新增球体图片对象
+    };
+
+    // 游戏变量
+    const game = {
+        paddle: { x: 350, y: 500, width: 100, height: 80, speed: 8, dx: 0 },
+        // 球的 radius 将在选择角色时动态更新
+        ball: { x: 400, y: 530, radius: 8, speed: 3.5, dx: 3.5, dy: -3.5 }, // speed 降低到 3.5
+        bricks: [],
+        rows: 5,
+        cols: 10,
+        score: 0,
+        running: false
+    };
+
+    // --- 3. UI 逻辑 ---
+    updateBackgrounds(); // 初始化
+
+    function showScreen(screenId) {
+        document.querySelectorAll('.ui-layer').forEach(el => el.classList.add('hidden'));
+        const target = document.getElementById(screenId);
+        if(target) target.classList.remove('hidden');
+    }
+
+    function selectCharacter(charType) {
+        currentCharacter = charType;
+        updateBackgrounds();
+        showScreen('start-screen');
+    }
+
+    function updateBackgrounds() {
+        // 获取当前角色的资源包
+        const assetSet = currentCharacter === 'A' ? Assets.CharA : Assets.CharB;
+        
+        // 1. 更新 CSS 背景
+        const bgUrl = currentCharacter === 'A' ? Assets.StartScreenBg.A : Assets.StartScreenBg.B;
+        container.style.backgroundImage = `url(${bgUrl})`;
+
+        // 2. 更新贴图资源
+        images.paddle.src = assetSet.paddle;
+        images.brick.src = assetSet.brick;
+        images.bg.src = assetSet.gameBg;
+        images.ball.src = assetSet.ball;
+
+        // 3. 【核心修改】更新物理碰撞形状
+        // 根据角色设定，调整游戏内球的物理半径
+        game.ball.radius = assetSet.ballRadius;
+        
+        console.log(`Switched to Character ${currentCharacter}. Ball Radius is now: ${game.ball.radius}`);
+    }
+
+    // --- 4. 游戏逻辑 ---
+
+    function initBricks() {
+        game.bricks = [];
+        const padding = 10;
+        const offsetTop = 50;
+        const offsetLeft = 35;
+        for(let c=0; c<game.cols; c++) {
+            for(let r=0; r<game.rows; r++) {
+                const brickX = (c * (60 + padding)) + offsetLeft;
+                const brickY = (r * (20 + padding)) + offsetTop;
+                game.bricks.push({ x: brickX, y: brickY, status: 1 });
+            }
+        }
+    }
+
+    function startGame() {
+        game.running = true;
+        game.score = 0;
+        
+        // 重置位置
+        game.paddle.x = canvas.width/2 - game.paddle.width/2;
+        game.ball.x = canvas.width/2;
+        game.ball.y = canvas.height - 40;
+        
+        // 【核心修改】速度降低配置
+        // 无论怎么随机，保持合速度约为 3.5 - 4 之间，比原来的 5-6 慢
+        const dir = Math.random() > 0.5 ? 1 : -1;
+        game.ball.dx = 3.5 * dir; 
+        game.ball.dy = -3.5; 
+        game.ball.speed = 3.5; 
+
+        initBricks();
+        
+        document.querySelectorAll('.ui-layer').forEach(el => el.classList.add('hidden'));
+        if (animationId) cancelAnimationFrame(animationId);
+        gameLoop();
+    }
+
+    function resetGame() { startGame(); }
+
+    function gameOver(win) {
+        game.running = false;
+        const title = document.getElementById('game-over-title');
+        title.innerText = win ? "YOU WIN!" : "GAME OVER";
+        title.style.color = win ? "#4CAF50" : "#F44336";
+        showScreen('game-over-screen');
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if(e.key === 'ArrowRight' || e.key === 'd') game.paddle.dx = game.paddle.speed;
+        if(e.key === 'ArrowLeft' || e.key === 'a') game.paddle.dx = -game.paddle.speed;
+    });
+
+    document.addEventListener('keyup', (e) => {
+        if(e.key === 'ArrowRight' || e.key === 'd' || e.key === 'ArrowLeft' || e.key === 'a') {
+            game.paddle.dx = 0;
+        }
+    });
+
+    function update() {
+        // 挡板移动
+        game.paddle.x += game.paddle.dx;
+        if(game.paddle.x < 0) game.paddle.x = 0;
+        if(game.paddle.x + game.paddle.width > canvas.width) game.paddle.x = canvas.width - game.paddle.width;
+
+        // 球移动
+        game.ball.x += game.ball.dx;
+        game.ball.y += game.ball.dy;
+
+        // 【灵活碰撞检测】 使用 game.ball.radius，该值已随角色贴图大小变化
+        // 墙壁
+        if(game.ball.x + game.ball.radius > canvas.width || game.ball.x - game.ball.radius < 0) {
+            game.ball.dx = -game.ball.dx;
+        }
+        if(game.ball.y - game.ball.radius < 0) {
+            game.ball.dy = -game.ball.dy;
+        }
+        if(game.ball.y + game.ball.radius > canvas.height) {
+            gameOver(false);
+        }
+
+        // 挡板碰撞
+        // 简单的AABB碰撞（把球看作外接矩形），适应不同大小的球
+        if(
+            game.ball.y + game.ball.radius >= game.paddle.y && // 球底碰到板顶
+            game.ball.y - game.ball.radius <= game.paddle.y + game.paddle.height &&
+            game.ball.x + game.ball.radius >= game.paddle.x &&
+            game.ball.x - game.ball.radius <= game.paddle.x + game.paddle.width
+        ) {
+            // 只有当球是向下运动时才反弹，防止粘连
+            if (game.ball.dy > 0) {
+                game.ball.dy = -game.ball.speed; 
+                // 可选：根据击中挡板的位置改变X速度，增加趣味性
+                const hitPoint = game.ball.x - (game.paddle.x + game.paddle.width / 2);
+                game.ball.dx = hitPoint * 0.1; // 简单的角度偏转
+            }
+        }
+
+        // 砖块碰撞
+        let activeBricks = 0;
+        game.bricks.forEach(b => {
+            if(b.status === 1) {
+                activeBricks++;
+                // 这里的 60 和 20 是砖块宽高
+                // 碰撞判定同样基于 ball.radius，所以大球更容易碰到砖块
+                if(
+                    game.ball.x + game.ball.radius > b.x && 
+                    game.ball.x - game.ball.radius < b.x + 60 && 
+                    game.ball.y + game.ball.radius > b.y && 
+                    game.ball.y - game.ball.radius < b.y + 20
+                ) {
+                    game.ball.dy = -game.ball.dy;
+                    b.status = 0;
+                    game.score += 10;
+                }
+            }
+        });
+
+        if(activeBricks === 0) gameOver(true);
+    }
+
+    function draw() {
+        // 1. 背景
+        if(images.bg.complete) {
+            ctx.drawImage(images.bg, 0, 0, canvas.width, canvas.height);
+        } else {
+            ctx.fillStyle = '#000'; ctx.fillRect(0,0, canvas.width, canvas.height);
+        }
+
+        // 2. 挡板
+        if(images.paddle.complete) {
+            ctx.drawImage(images.paddle, game.paddle.x, game.paddle.y, game.paddle.width, game.paddle.height);
+        } else {
+            ctx.fillStyle = 'white'; ctx.fillRect(game.paddle.x, game.paddle.y, game.paddle.width, game.paddle.height);
+        }
+
+        // 3. 砖块
+        game.bricks.forEach(b => {
+            if(b.status === 1) {
+                if(images.brick.complete) {
+                    ctx.drawImage(images.brick, b.x, b.y, 60, 20);
+                } else {
+                    ctx.fillStyle = 'yellow'; ctx.fillRect(b.x, b.y, 60, 20);
+                }
+            }
+        });
+
+        // 4. 球体 【绘制逻辑更新】
+        // 我们不使用 ctx.arc 填充颜色，而是绘制图片
+        if(images.ball.complete) {
+            // 计算绘制坐标：球心坐标 (x,y) 减去 半径 (radius) 得到图片左上角
+            const drawSize = game.ball.radius * 2;
+            ctx.drawImage(images.ball, game.ball.x - game.ball.radius, game.ball.y - game.ball.radius, drawSize, drawSize);
+        } else {
+            // Fallback (如果图片没加载出来)
+            ctx.beginPath();
+            ctx.arc(game.ball.x, game.ball.y, game.ball.radius, 0, Math.PI*2);
+            ctx.fillStyle = '#FFF';
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        // 5. 分数
+        ctx.font = "16px Arial";
+        ctx.fillStyle = "#FFF";
+        ctx.fillText("Score: " + game.score, 8, 20);
+    }
+
+    function gameLoop() {
+        if(!game.running) return;
+        update();
+        draw();
+        animationId = requestAnimationFrame(gameLoop);
+    }
+
+</script>
+</body>
+</html>
